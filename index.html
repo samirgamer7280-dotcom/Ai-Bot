@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gemini Clone | Universal AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap');
+        
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Hide scrollbars but keep functionality */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Smooth Sidebar Transition */
+        #sidebar { transition: transform 0.3s ease-in-out; }
+        
+        /* Message styling */
+        .prose pre {
+            background-color: #1f2937;
+            color: #f3f4f6;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            overflow-x: auto;
+            margin: 0.5rem 0;
+        }
+        .prose code { font-family: monospace; font-size: 0.9em; }
+        
+        /* Dark Mode overrides */
+        .dark body { background-color: #131314; color: #e3e3e3; }
+        .dark .bg-sidebar { background-color: #1e1f20; }
+        .dark .bg-chat { background-color: #131314; }
+        .dark .border-gemini { border-color: #3c4043; }
+        
+        #loading-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: white; display: flex; align-items: center; 
+            justify-content: center; z-index: 9999;
+        }
+        .dark #loading-overlay { background: #131314; color: white; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 transition-colors duration-200">
+
+    <div id="loading-overlay">
+        <div class="flex flex-col items-center">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mb-4"></div>
+            <p class="text-lg font-medium">Initializing AI Interface...</p>
+        </div>
+    </div>
+
+    <div class="flex min-h-screen relative overflow-hidden">
+        
+        <aside id="sidebar" class="fixed inset-y-0 left-0 z-50 w-72 bg-gray-100 border-r border-gray-200 transform -translate-x-full lg:translate-x-0 lg:static lg:inset-0 dark:bg-zinc-900 dark:border-zinc-800 transition-transform duration-300 ease-in-out">
+            <div class="flex flex-col h-full p-4">
+                <button onclick="createNewChat()" class="flex items-center gap-3 px-4 py-3 bg-blue-100 text-blue-700 rounded-full hover:bg-blue-200 transition-colors mb-8 dark:bg-zinc-800 dark:text-blue-400">
+                    <i data-lucide="plus" class="w-5 h-5"></i>
+                    <span class="font-medium">New Chat</span>
+                </button>
+
+                <div class="flex-1 overflow-y-auto no-scrollbar space-y-2" id="chat-list">
+                    </div>
+
+                <div class="mt-auto pt-4 border-t border-gray-200 dark:border-zinc-800 space-y-1">
+                    <button onclick="toggleSettings()" class="flex items-center gap-3 w-full px-4 py-3 hover:bg-gray-200 dark:hover:bg-zinc-800 rounded-lg transition-colors">
+                        <i data-lucide="settings" class="w-5 h-5"></i>
+                        <span>Settings</span>
+                    </button>
+                    <button onclick="toggleDarkMode()" class="flex items-center gap-3 w-full px-4 py-3 hover:bg-gray-200 dark:hover:bg-zinc-800 rounded-lg transition-colors">
+                        <i data-lucide="moon" class="w-5 h-5" id="theme-icon"></i>
+                        <span id="theme-text">Dark Mode</span>
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col h-screen relative bg-white dark:bg-zinc-950">
+            <header class="flex items-center justify-between p-4 lg:hidden border-b dark:border-zinc-800">
+                <button onclick="toggleSidebar()"><i data-lucide="menu"></i></button>
+                <span class="font-semibold italic text-blue-600">Gemini</span>
+                <button onclick="createNewChat()"><i data-lucide="plus"></i></button>
+            </header>
+
+            <div id="messages-container" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-6 no-scrollbar pb-32">
+                <div id="welcome-screen" class="max-w-3xl mx-auto mt-20 text-center space-y-4">
+                    <h1 class="text-4xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">Hello, how can I help?</h1>
+                    <p class="text-gray-500 dark:text-zinc-400">Select a model and enter your API key in settings to begin.</p>
+                </div>
+            </div>
+
+            <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-white via-white to-transparent dark:from-zinc-950 dark:via-zinc-950">
+                <div class="max-w-3xl mx-auto relative">
+                    <div class="relative flex items-end gap-2 bg-gray-100 dark:bg-zinc-800 rounded-2xl p-2 border border-transparent focus-within:border-blue-500 transition-all shadow-sm">
+                        <textarea id="user-input" rows="1" placeholder="Enter a prompt here..." class="w-full p-3 bg-transparent border-none focus:ring-0 resize-none max-h-48 no-scrollbar text-base" oninput="autoResize(this)"></textarea>
+                        <button id="send-btn" onclick="handleSubmit()" class="p-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all">
+                            <i data-lucide="send-horizontal" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                    <p class="text-[10px] text-center mt-2 text-gray-400">Gemini Clone may display inaccurate info, including about people, so double-check its responses.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="settings-modal" class="fixed inset-0 z-[100] hidden bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-zinc-900 w-full max-w-md rounded-2xl p-6 shadow-2xl border dark:border-zinc-800">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold">Settings</h2>
+                <button onclick="toggleSettings()"><i data-lucide="x"></i></button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">OpenRouter API Key</label>
+                    <input type="password" id="api-key-input" class="w-full p-2 rounded-lg border dark:bg-zinc-800 dark:border-zinc-700" placeholder="sk-or-v1-...">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Model Name</label>
+                    <input type="text" id="model-input" class="w-full p-2 rounded-lg border dark:bg-zinc-800 dark:border-zinc-700" placeholder="google/gemini-flash-1.5-exp">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">System Prompt</label>
+                    <textarea id="system-prompt-input" rows="3" class="w-full p-2 rounded-lg border dark:bg-zinc-800 dark:border-zinc-700" placeholder="You are a helpful assistant..."></textarea>
+                </div>
+                <button onclick="saveSettings()" class="w-full py-3 bg-blue-600 text-white rounded-xl font-semibold hover:bg-blue-700 transition-colors">Save & Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- State Management ---
+        let state = {
+            chats: JSON.parse(localStorage.getItem('gemini_chats') || '[]'),
+            currentChatId: null,
+            settings: JSON.parse(localStorage.getItem('gemini_settings') || JSON.stringify({
+                apiKey: '',
+                model: 'google/gemini-2.0-flash-001',
+                systemPrompt: 'You are a helpful AI assistant.',
+                darkMode: false
+            })),
+            isTyping: false
+        };
+
+        // --- Initialization ---
+        window.addEventListener('DOMContentLoaded', () => {
+            initIcons();
+            applyTheme();
+            loadSettingsInputs();
+            renderChatList();
+            
+            // Hide Loader
+            setTimeout(() => {
+                document.getElementById('loading-overlay').style.opacity = '0';
+                setTimeout(() => document.getElementById('loading-overlay').remove(), 300);
+            }, 500);
+
+            // Event Listeners
+            document.getElementById('user-input').addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSubmit();
+                }
+            });
+        });
+
+        function initIcons() { lucide.createIcons(); }
+
+        // --- UI Logic ---
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.toggle('-translate-x-full');
+        }
+
+        function toggleSettings() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.toggle('hidden');
+        }
+
+        function toggleDarkMode() {
+            state.settings.darkMode = !state.settings.darkMode;
+            saveSettings();
+            applyTheme();
+        }
+
+        function applyTheme() {
+            const isDark = state.settings.darkMode;
+            document.documentElement.classList.toggle('dark', isDark);
+            document.getElementById('theme-icon').setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+            document.getElementById('theme-text').innerText = isDark ? 'Light Mode' : 'Dark Mode';
+            initIcons();
+        }
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+        }
+
+        // --- Data Persistence ---
+        function saveSettings() {
+            state.settings.apiKey = document.getElementById('api-key-input').value;
+            state.settings.model = document.getElementById('model-input').value || 'google/gemini-2.0-flash-001';
+            state.settings.systemPrompt = document.getElementById('system-prompt-input').value;
+            localStorage.setItem('gemini_settings', JSON.stringify(state.settings));
+            if(!document.getElementById('settings-modal').classList.contains('hidden')) toggleSettings();
+        }
+
+        function loadSettingsInputs() {
+            document.getElementById('api-key-input').value = state.settings.apiKey;
+            document.getElementById('model-input').value = state.settings.model;
+            document.getElementById('system-prompt-input').value = state.settings.systemPrompt;
+        }
+
+        function saveChats() {
+            localStorage.setItem('gemini_chats', JSON.stringify(state.chats));
+        }
+
+        // --- Chat Logic ---
+        function createNewChat() {
+            const newChat = {
+                id: Date.now().toString(),
+                title: 'New Chat',
+                messages: [],
+                systemPrompt: state.settings.systemPrompt
+            };
+            state.chats.unshift(newChat);
+            state.currentChatId = newChat.id;
+            saveChats();
+            renderChatList();
+            renderMessages();
+            if(window.innerWidth < 1024) toggleSidebar();
+        }
+
+        function selectChat(id) {
+            state.currentChatId = id;
+            renderChatList();
+            renderMessages();
+            if(window.innerWidth < 1024) toggleSidebar();
+        }
+
+        function deleteChat(id, e) {
+            e.stopPropagation();
+            state.chats = state.chats.filter(c => c.id !== id);
+            if (state.currentChatId === id) state.currentChatId = null;
+            saveChats();
+            renderChatList();
+            renderMessages();
+        }
+
+        function renderChatList() {
+            const container = document.getElementById('chat-list');
+            container.innerHTML = state.chats.map(chat => `
+                <div onclick="selectChat('${chat.id}')" class="group flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${state.currentChatId === chat.id ? 'bg-blue-50 text-blue-700 dark:bg-zinc-800 dark:text-blue-400' : 'hover:bg-gray-200 dark:hover:bg-zinc-800'}">
+                    <div class="flex items-center gap-3 overflow-hidden">
+                        <i data-lucide="message-square" class="w-4 h-4 flex-shrink-0"></i>
+                        <span class="truncate text-sm">${chat.title}</span>
+                    </div>
+                    <button onclick="deleteChat('${chat.id}', event)" class="opacity-0 group-hover:opacity-100 p-1 hover:text-red-500 transition-opacity">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            `).join('');
+            initIcons();
+        }
+
+        function renderMessages() {
+            const container = document.getElementById('messages-container');
+            const welcome = document.getElementById('welcome-screen');
+            const chat = state.chats.find(c => c.id === state.currentChatId);
+
+            if (!chat || chat.messages.length === 0) {
+                container.innerHTML = '';
+                container.appendChild(welcome);
+                welcome.classList.remove('hidden');
+                return;
+            }
+
+            welcome.classList.add('hidden');
+            container.innerHTML = chat.messages.map(m => `
+                <div class="flex ${m.role === 'user' ? 'justify-end' : 'justify-start'} animate-in fade-in slide-in-from-bottom-2">
+                    <div class="max-w-[85%] md:max-w-3xl flex gap-4 ${m.role === 'user' ? 'flex-row-reverse' : ''}">
+                        <div class="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center ${m.role === 'user' ? 'bg-blue-600' : 'bg-emerald-600'} text-white">
+                            <i data-lucide="${m.role === 'user' ? 'user' : 'bot'}" class="w-5 h-5"></i>
+                        </div>
+                        <div class="prose dark:prose-invert max-w-none ${m.role === 'user' ? 'bg-gray-100 dark:bg-zinc-800 p-4 rounded-2xl' : ''}">
+                            ${marked.parse(m.content)}
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+            
+            container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
+            initIcons();
+        }
+
+        // --- API & Streaming Logic ---
+        async function handleSubmit() {
+            const input = document.getElementById('user-input');
+            const text = input.value.trim();
+            if (!text || state.isTyping) return;
+
+            if (!state.settings.apiKey) {
+                alert("Please enter an OpenRouter API Key in Settings.");
+                toggleSettings();
+                return;
+            }
+
+            // Create chat if none exists
+            if (!state.currentChatId) {
+                createNewChat();
+            }
+
+            const chat = state.chats.find(c => c.id === state.currentChatId);
+            
+            // Set title if it's the first message
+            if (chat.messages.length === 0) {
+                chat.title = text.substring(0, 30) + (text.length > 30 ? '...' : '');
+            }
+
+            // Add User Message
+            chat.messages.push({ role: 'user', content: text });
+            input.value = '';
+            autoResize(input);
+            renderMessages();
+            renderChatList();
+
+            // Prepare AI Message placeholder
+            const aiMessageId = 'temp-' + Date.now();
+            chat.messages.push({ role: 'assistant', content: '' });
+            const aiMsgIndex = chat.messages.length - 1;
+            
+            state.isTyping = true;
+            document.getElementById('send-btn').disabled = true;
+
+            try {
+                const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${state.settings.apiKey}`,
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": window.location.href,
+                        "X-Title": "Gemini Clone"
+                    },
+                    body: JSON.stringify({
+                        model: state.settings.model,
+                        messages: [
+                            { role: "system", content: chat.systemPrompt },
+                            ...chat.messages.slice(0, -1)
+                        ],
+                        stream: true
+                    })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let fullContent = "";
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n').filter(line => line.trim() !== '');
+
+                    for (const line of lines) {
+                        const message = line.replace(/^data: /, '');
+                        if (message === '[DONE]') break;
+                        
+                        try {
+                            const parsed = JSON.parse(message);
+                            const content = parsed.choices[0]?.delta?.content || "";
+                            fullContent += content;
+                            
+                            // Update UI in real-time
+                            chat.messages[aiMsgIndex].content = fullContent;
+                            renderMessages();
+                        } catch (e) {
+                            console.error("Error parsing stream", e);
+                        }
+                    }
+                }
+            } catch (error) {
+                chat.messages[aiMsgIndex].content = "⚠️ **Error:** " + error.message;
+                renderMessages();
+            } finally {
+                state.isTyping = false;
+                document.getElementById('send-btn').disabled = false;
+                saveChats();
+            }
+        }
+    </script>
+</body>
+  </html>
+
